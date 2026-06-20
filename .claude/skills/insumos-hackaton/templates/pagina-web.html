@@ -1,0 +1,426 @@
+<!doctype html>
+<!--
+============================================================================
+PLANTILLA: Página web interactiva "épica" para aprender Vibe Coding.
+Hackatón de Invierno · público: estudiantes de 1ro/2do medio de Chile.
+
+CÓMO USARLA (para Claude / quien edite):
+- Es un ÚNICO archivo HTML autocontenido: no requiere build ni dependencias.
+- Reemplaza los bloques marcados con  <!-- TODO: ... -->  y los textos {{...}}.
+- Los componentes interactivos (quiz, simulador de prompts, progreso, insignias)
+  YA FUNCIONAN con datos de ejemplo. Cambia los datos en el <script> al final
+  (constantes QUIZ y SIMULADOR) por contenido real de vibe coding / ODS.
+- Mantén la accesibilidad: contraste, foco visible y prefers-reduced-motion.
+============================================================================
+-->
+<html lang="es-CL">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>{{Vibe Coding · Hackatón de Invierno}}</title>
+<meta name="description" content="{{Aprende vibe coding y crea soluciones para los ODS en la Hackatón de Invierno.}}" />
+<style>
+  :root {
+    --bg: #0a0a14;
+    --bg-2: #0d1117;
+    --panel: rgba(255, 255, 255, 0.06);
+    --panel-border: rgba(255, 255, 255, 0.12);
+    --text: #e5e7eb;
+    --muted: #9aa4b2;
+    --cian: #22d3ee;
+    --violeta: #a855f7;
+    --magenta: #ec4899;
+    --verde: #22c55e;
+    --grad: linear-gradient(135deg, var(--cian), var(--violeta) 50%, var(--magenta));
+    --radius: 18px;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--text);
+    background:
+      radial-gradient(1200px 600px at 80% -10%, rgba(168,85,247,0.25), transparent 60%),
+      radial-gradient(900px 500px at -10% 20%, rgba(34,211,238,0.18), transparent 55%),
+      var(--bg);
+    line-height: 1.6;
+    overflow-x: hidden;
+  }
+  a { color: var(--cian); }
+  .wrap { width: min(1080px, 92vw); margin: 0 auto; }
+  section { padding: clamp(48px, 9vw, 110px) 0; }
+  h1, h2, h3 { line-height: 1.15; margin: 0 0 .4em; }
+  h2 { font-size: clamp(28px, 5vw, 44px); }
+  .grad-text {
+    background: var(--grad); -webkit-background-clip: text;
+    background-clip: text; color: transparent;
+  }
+  .muted { color: var(--muted); }
+  .btn {
+    display: inline-block; border: 0; cursor: pointer; font-weight: 700;
+    color: #0a0a14; background: var(--grad); padding: 14px 26px;
+    border-radius: 999px; font-size: 1rem; text-decoration: none;
+    box-shadow: 0 8px 30px rgba(168,85,247,.35); transition: transform .15s ease, box-shadow .2s ease;
+  }
+  .btn:hover { transform: translateY(-2px); box-shadow: 0 12px 40px rgba(236,72,153,.45); }
+  .btn:focus-visible, a:focus-visible, button:focus-visible, input:focus-visible {
+    outline: 3px solid var(--cian); outline-offset: 3px;
+  }
+  .card {
+    background: var(--panel); border: 1px solid var(--panel-border);
+    backdrop-filter: blur(10px); border-radius: var(--radius); padding: 26px;
+  }
+  .grid { display: grid; gap: 20px; }
+  @media (min-width: 760px) { .grid.cols-3 { grid-template-columns: repeat(3, 1fr); } .grid.cols-2 { grid-template-columns: repeat(2, 1fr); } }
+
+  /* ---------- Barra de progreso global (gamificación) ---------- */
+  #progreso-top {
+    position: fixed; top: 0; left: 0; height: 5px; width: 0%;
+    background: var(--grad); z-index: 50; transition: width .25s ease;
+  }
+  .hud {
+    position: fixed; top: 14px; right: 14px; z-index: 50;
+    display: flex; gap: 8px; align-items: center;
+    background: var(--panel); border: 1px solid var(--panel-border);
+    backdrop-filter: blur(8px); padding: 8px 14px; border-radius: 999px; font-size: .9rem;
+  }
+  .hud b { color: var(--verde); }
+
+  /* ---------- Hero ---------- */
+  .hero { text-align: center; padding-top: clamp(90px, 16vw, 160px); }
+  .hero h1 { font-size: clamp(40px, 9vw, 84px); letter-spacing: -1px; }
+  .hero p.lead { font-size: clamp(17px, 2.4vw, 22px); color: var(--muted); max-width: 640px; margin: 0 auto 28px; }
+  .pill {
+    display: inline-block; font-size: .8rem; letter-spacing: .12em; text-transform: uppercase;
+    border: 1px solid var(--panel-border); padding: 6px 14px; border-radius: 999px;
+    color: var(--cian); margin-bottom: 22px;
+  }
+  .float { animation: float 6s ease-in-out infinite; }
+  @keyframes float { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-12px); } }
+
+  /* ---------- Insignias ---------- */
+  .badges { display: flex; flex-wrap: wrap; gap: 12px; }
+  .badge {
+    display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px;
+    border: 1px dashed var(--panel-border); color: var(--muted); opacity: .5; transition: all .3s ease;
+  }
+  .badge.unlocked { opacity: 1; border-style: solid; color: var(--text); box-shadow: 0 0 24px rgba(34,197,94,.35); border-color: var(--verde); }
+  .badge .ico { font-size: 1.25rem; }
+
+  /* ---------- Quiz ---------- */
+  .quiz-opt {
+    display: block; width: 100%; text-align: left; margin: 10px 0; padding: 14px 16px;
+    border-radius: 12px; border: 1px solid var(--panel-border); background: rgba(255,255,255,.03);
+    color: var(--text); cursor: pointer; font-size: 1rem; transition: border-color .2s, transform .1s;
+  }
+  .quiz-opt:hover { transform: translateX(4px); border-color: var(--cian); }
+  .quiz-opt.correct { border-color: var(--verde); background: rgba(34,197,94,.15); }
+  .quiz-opt.wrong { border-color: var(--magenta); background: rgba(236,72,153,.15); }
+  .quiz-opt:disabled { cursor: default; }
+  .feedback { margin-top: 14px; min-height: 1.5em; font-weight: 600; }
+
+  /* ---------- Simulador de prompts ---------- */
+  .sim textarea {
+    width: 100%; min-height: 90px; resize: vertical; border-radius: 12px; padding: 14px;
+    background: rgba(0,0,0,.35); color: var(--text); border: 1px solid var(--panel-border);
+    font-family: inherit; font-size: 1rem;
+  }
+  .sim .salida {
+    margin-top: 16px; border-radius: 12px; padding: 16px; min-height: 60px;
+    background: rgba(34,211,238,.06); border: 1px solid rgba(34,211,238,.25); white-space: pre-wrap;
+  }
+  .typing::after { content: "▌"; animation: blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .chip { font-size: .85rem; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--panel-border); background: transparent; color: var(--cian); cursor: pointer; }
+
+  /* ---------- ODS ---------- */
+  .ods { display: flex; gap: 14px; align-items: flex-start; }
+  .ods .num {
+    flex: 0 0 auto; width: 46px; height: 46px; border-radius: 12px; display: grid; place-items: center;
+    font-weight: 800; color: #0a0a14; background: var(--grad);
+  }
+
+  /* ---------- Reveal on scroll ---------- */
+  .reveal { opacity: 0; transform: translateY(24px); transition: opacity .6s ease, transform .6s ease; }
+  .reveal.show { opacity: 1; transform: none; }
+
+  footer { padding: 50px 0; text-align: center; color: var(--muted); border-top: 1px solid var(--panel-border); }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+    .reveal { opacity: 1; transform: none; }
+  }
+</style>
+</head>
+<body>
+<div id="progreso-top" aria-hidden="true"></div>
+<div class="hud" aria-live="polite">⚡ Puntos: <b id="hud-puntos">0</b></div>
+
+<!-- ============================ HERO ============================ -->
+<header class="hero wrap">
+  <span class="pill float">Hackatón de Invierno 2026</span>
+  <h1><span class="grad-text">Vibe Coding</span><br />crea con IA, no en contra de ella</h1>
+  <!-- TODO: gancho potente y honesto para adolescentes (1-2 frases). -->
+  <p class="lead">{{Vas a construir algo real hoy. Le hablas a la inteligencia
+    artificial en español, ella programa contigo, y tú decides. Bienvenido al futuro.}}</p>
+  <a class="btn" href="#aprende">Empezar la aventura 🚀</a>
+</header>
+
+<!-- ====================== ¿QUÉ ES VIBE CODING? ====================== -->
+<section id="aprende" class="wrap">
+  <div class="reveal">
+    <h2>¿Qué es el <span class="grad-text">vibe coding</span>?</h2>
+    <!-- TODO: explicación simple con analogía cercana (~3-4 frases). -->
+    <p class="muted">{{Vibe coding es construir software describiendo en palabras lo
+      que quieres. Tú pones la idea y el criterio; la IA escribe el código. Es como
+      dirigir a un copiloto: mientras mejor le explicas, mejor resultado obtienes.}}</p>
+  </div>
+  <div class="grid cols-3" style="margin-top:30px">
+    <!-- TODO: 3 ideas clave. Edita título y texto. -->
+    <div class="card reveal"><h3>💬 Hablas, no memorizas</h3><p class="muted">{{Describe la idea en español; la IA traduce a código.}}</p></div>
+    <div class="card reveal"><h3>🔁 Iterar es la clave</h3><p class="muted">{{Pruebas, ves el error y mejoras el prompt. Equivocarse es parte del juego.}}</p></div>
+    <div class="card reveal"><h3>🧠 Tú mandas</h3><p class="muted">{{La IA se equivoca: siempre revisas y decides. El criterio es tuyo.}}</p></div>
+  </div>
+</section>
+
+<!-- ====================== SIMULADOR DE PROMPTS ====================== -->
+<section class="wrap">
+  <div class="card sim reveal">
+    <h2>🧪 Simulador de prompts</h2>
+    <p class="muted">Escribe qué quieres crear y mira cómo respondería una IA.
+      <strong>Es una simulación local</strong> para practicar: no se conecta a internet.</p>
+    <label for="sim-input" class="muted">Tu prompt:</label>
+    <textarea id="sim-input" placeholder="Ej: crea una página que reciba donaciones de ropa para mi barrio"></textarea>
+    <div class="chips" id="sim-chips"><!-- se llenan por JS con ejemplos --></div>
+    <div style="margin-top:14px"><button class="btn" id="sim-btn" type="button">Generar respuesta ✨</button></div>
+    <div class="salida" id="sim-out" aria-live="polite">La respuesta simulada aparecerá aquí…</div>
+  </div>
+</section>
+
+<!-- ============================ QUIZ ============================ -->
+<section class="wrap">
+  <div class="card reveal">
+    <h2>🎯 Desafío: ¿cuánto cachái de vibe coding?</h2>
+    <p class="muted">Responde y gana puntos. Pregunta <b id="quiz-idx">1</b> de <b id="quiz-total">3</b>.</p>
+    <h3 id="quiz-pregunta">…</h3>
+    <div id="quiz-opciones"></div>
+    <div class="feedback" id="quiz-feedback" aria-live="polite"></div>
+    <div id="quiz-final" style="display:none">
+      <h3 class="grad-text">¡Completaste el desafío! 🏆</h3>
+      <p class="muted">Tu puntaje: <b id="quiz-score">0</b>. <button class="btn" id="quiz-reset" type="button">Reintentar</button></p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ ODS ============================ -->
+<section class="wrap">
+  <div class="reveal">
+    <h2>Tu código para un <span class="grad-text">mundo mejor</span></h2>
+    <p class="muted">En la hackatón crearás soluciones para los Objetivos de Desarrollo
+      Sostenible (ODS) de la ONU. Acá van ideas para inspirarte:</p>
+  </div>
+  <div class="grid cols-2" style="margin-top:24px">
+    <!-- TODO: ajusta los ODS y las ideas a tu contexto local. -->
+    <div class="card ods reveal"><span class="num">4</span><div><h3>Educación de calidad</h3><p class="muted">{{Un sitio que explique materias difíciles con ejemplos.}}</p></div></div>
+    <div class="card ods reveal"><span class="num">6</span><div><h3>Agua limpia</h3><p class="muted">{{Una app que reporte fugas o cuide el consumo de agua.}}</p></div></div>
+    <div class="card ods reveal"><span class="num">11</span><div><h3>Ciudades sostenibles</h3><p class="muted">{{Un mapa de puntos de reciclaje del barrio.}}</p></div></div>
+    <div class="card ods reveal"><span class="num">13</span><div><h3>Acción por el clima</h3><p class="muted">{{Una calculadora simple de huella de carbono escolar.}}</p></div></div>
+  </div>
+</section>
+
+<!-- ===================== INSIGNIAS (gamificación) ===================== -->
+<section class="wrap">
+  <div class="card reveal">
+    <h2>🏅 Tus insignias</h2>
+    <p class="muted">Se desbloquean a medida que exploras la página.</p>
+    <div class="badges" id="badges">
+      <div class="badge" data-badge="scroll"><span class="ico">🧭</span> Explorador/a</div>
+      <div class="badge" data-badge="sim"><span class="ico">🧪</span> Prompt Master</div>
+      <div class="badge" data-badge="quiz"><span class="ico">🎯</span> Mente ágil</div>
+      <div class="badge" data-badge="final"><span class="ico">🚀</span> Listo/a para la Hackatón</div>
+    </div>
+  </div>
+</section>
+
+<!-- ====================== LLAMADO A LA ACCIÓN ====================== -->
+<section class="wrap" style="text-align:center">
+  <div class="reveal">
+    <h2>¿Te atreves a <span class="grad-text">crear el futuro</span>?</h2>
+    <!-- TODO: datos reales de inscripción / fecha / lugar. -->
+    <p class="muted">{{Inscríbete con tu equipo de 3 y nos vemos en las vacaciones de invierno.}}</p>
+    <a class="btn" href="{{#}}">Quiero participar 🔥</a>
+  </div>
+</section>
+
+<footer class="wrap">
+  <p>Hackatón de Invierno · Vibe Coding para 1ro y 2do medio · {{Institución · 2026}}</p>
+</footer>
+
+<script>
+  /* ===========================================================
+     DATOS EDITABLES — cambia esto por contenido real.
+     =========================================================== */
+
+  // --- Quiz: agrega/edita preguntas. correcta = índice (0-based). ---
+  const QUIZ = [
+    {
+      pregunta: "{{¿Qué es lo más importante al hacer vibe coding?}}",
+      opciones: ["Memorizar todo el código", "Explicarle bien a la IA lo que quieres", "No equivocarse nunca"],
+      correcta: 1,
+      tip: "¡Exacto! Un buen prompt es la mitad del trabajo."
+    },
+    {
+      pregunta: "{{Si la IA entrega algo que no funciona, ¿qué haces?}}",
+      opciones: ["Me rindo", "Lo reviso y mejoro mi prompt", "Lo publico igual"],
+      correcta: 1,
+      tip: "Iterar es parte del proceso. Revisar siempre."
+    },
+    {
+      pregunta: "{{¿Quién decide si el resultado de la IA está bien?}}",
+      opciones: ["La IA, siempre tiene la razón", "Tú y tu equipo", "Nadie"],
+      correcta: 1,
+      tip: "La IA ayuda, pero el criterio es del equipo."
+    }
+  ];
+
+  // --- Simulador: respuestas guionadas según palabras clave del prompt. ---
+  const SIMULADOR = {
+    ejemplos: [
+      "una página para mi colegio",
+      "un mini-juego de preguntas",
+      "una app de reciclaje del barrio"
+    ],
+    // Si el prompt incluye alguna palabra clave, usa esa respuesta.
+    reglas: [
+      { claves: ["juego", "trivia", "preguntas"], resp: "¡Buena! Para un mini-juego te sugiero:\n1) Define las preguntas y respuestas.\n2) Pídele a la IA un marcador de puntos.\n3) Agrega un botón de reinicio.\nProbemos: ¿qué tema tendría el juego?" },
+      { claves: ["recicl", "agua", "clima", "barrio", "medio ambiente"], resp: "¡Conectado con un ODS! 🌎 Empieza así:\n1) ¿Qué problema resuelve exactamente?\n2) Pide una página con un formulario simple.\n3) Muestra los datos en una lista o mapa.\n¿Quién usaría esta solución?" },
+      { claves: ["colegio", "estudiar", "materia", "educa"], resp: "¡Útil para tu comunidad! Idea:\n1) Pide una página con secciones por materia.\n2) Agrega ejemplos y un quiz corto.\n3) Hazla colorida y clara.\n¿Qué materia partiría primero?" }
+    ],
+    // Respuesta por defecto si no calza ninguna regla:
+    defecto: "¡Buen punto de partida! Para mejorarlo, dale más detalles a la IA:\n• ¿Para quién es?\n• ¿Qué debe hacer exactamente?\n• ¿Cómo te gustaría que se viera?\nReescribe tu prompt con esos datos y verás la diferencia. 💡"
+  };
+
+  /* ===========================================================
+     LÓGICA — normalmente no necesitas tocar lo de abajo.
+     =========================================================== */
+  const $ = (s) => document.querySelector(s);
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let puntos = 0;
+  const setPuntos = (n) => { puntos = n; $("#hud-puntos").textContent = n; };
+
+  // Insignias
+  function desbloquear(id) {
+    const el = document.querySelector('.badge[data-badge="' + id + '"]');
+    if (el && !el.classList.contains("unlocked")) {
+      el.classList.add("unlocked");
+      setPuntos(puntos + 10);
+    }
+  }
+
+  // Barra de progreso + reveal + insignia "scroll"
+  function onScroll() {
+    const h = document.documentElement;
+    const max = h.scrollHeight - h.clientHeight;
+    const pct = max > 0 ? (h.scrollTop || document.body.scrollTop) / max * 100 : 0;
+    $("#progreso-top").style.width = pct + "%";
+    if (pct > 60) desbloquear("scroll");
+  }
+  document.addEventListener("scroll", onScroll, { passive: true });
+
+  // Reveal on scroll
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach((e) => { if (e.isIntersecting) { e.target.classList.add("show"); io.unobserve(e.target); } });
+  }, { threshold: 0.15 });
+  document.querySelectorAll(".reveal").forEach((el) => reduce ? el.classList.add("show") : io.observe(el));
+
+  // ---------- Simulador de prompts ----------
+  const chips = $("#sim-chips");
+  SIMULADOR.ejemplos.forEach((ej) => {
+    const b = document.createElement("button");
+    b.className = "chip"; b.type = "button"; b.textContent = "💡 " + ej;
+    b.addEventListener("click", () => { $("#sim-input").value = ej; });
+    chips.appendChild(b);
+  });
+  function responder(prompt) {
+    const t = (prompt || "").toLowerCase();
+    if (!t.trim()) return "Escribe primero qué quieres crear 🙂";
+    const regla = SIMULADOR.reglas.find((r) => r.claves.some((k) => t.includes(k)));
+    return regla ? regla.resp : SIMULADOR.defecto;
+  }
+  function typeOut(el, text) {
+    if (reduce) { el.textContent = text; return; }
+    el.textContent = ""; el.classList.add("typing");
+    let i = 0;
+    const tick = () => {
+      el.textContent = text.slice(0, i++);
+      if (i <= text.length) setTimeout(tick, 12);
+      else el.classList.remove("typing");
+    };
+    tick();
+  }
+  $("#sim-btn").addEventListener("click", () => {
+    typeOut($("#sim-out"), responder($("#sim-input").value));
+    desbloquear("sim");
+  });
+
+  // ---------- Quiz ----------
+  let qi = 0, qscore = 0;
+  $("#quiz-total").textContent = QUIZ.length;
+  function pintarPregunta() {
+    const q = QUIZ[qi];
+    $("#quiz-idx").textContent = qi + 1;
+    $("#quiz-pregunta").textContent = q.pregunta;
+    $("#quiz-feedback").textContent = "";
+    const cont = $("#quiz-opciones"); cont.innerHTML = "";
+    q.opciones.forEach((op, idx) => {
+      const b = document.createElement("button");
+      b.className = "quiz-opt"; b.type = "button"; b.textContent = op;
+      b.addEventListener("click", () => responderQuiz(idx, b));
+      cont.appendChild(b);
+    });
+  }
+  function responderQuiz(idx, btn) {
+    const q = QUIZ[qi];
+    const botones = document.querySelectorAll(".quiz-opt");
+    botones.forEach((b, i) => {
+      b.disabled = true;
+      if (i === q.correcta) b.classList.add("correct");
+    });
+    if (idx === q.correcta) {
+      btn.classList.add("correct");
+      qscore++; setPuntos(puntos + 15);
+      $("#quiz-feedback").textContent = "✅ " + q.tip;
+    } else {
+      btn.classList.add("wrong");
+      $("#quiz-feedback").textContent = "❌ Casi. " + q.tip;
+    }
+    setTimeout(() => {
+      qi++;
+      if (qi < QUIZ.length) pintarPregunta();
+      else finalizarQuiz();
+    }, 1400);
+  }
+  function finalizarQuiz() {
+    $("#quiz-pregunta").style.display = "none";
+    $("#quiz-opciones").style.display = "none";
+    $("#quiz-feedback").style.display = "none";
+    $("#quiz-final").style.display = "block";
+    $("#quiz-score").textContent = qscore + " / " + QUIZ.length;
+    desbloquear("quiz");
+    if (qscore === QUIZ.length) desbloquear("final");
+  }
+  $("#quiz-reset").addEventListener("click", () => {
+    qi = 0; qscore = 0;
+    $("#quiz-pregunta").style.display = "";
+    $("#quiz-opciones").style.display = "";
+    $("#quiz-feedback").style.display = "";
+    $("#quiz-final").style.display = "none";
+    pintarPregunta();
+  });
+  pintarPregunta();
+  onScroll();
+</script>
+</body>
+</html>
